@@ -199,8 +199,14 @@ class Ics_file
      */
     private function fixIcsOutput(string $stream): string
     {
-        // Unfold folded lines (RFC 5545: CRLF followed by WSP is a continuation)
+        // Unfold RFC 5545 folded lines (CRLF followed by WSP is a continuation)
         $stream = preg_replace('/\r?\n[ \t]/', '', $stream);
+
+        // Remove VTIMEZONE block - not needed when exporting in UTC (Z suffix).
+        // The vendor library emits hardcoded US DST transition rules which are
+        // wrong for timezones like BC (fixed UTC-7, no DST). UTC times are
+        // absolute and self-describing, so no timezone transition rules are needed.
+        $stream = preg_replace('/BEGIN:VTIMEZONE.*?END:VTIMEZONE\r?\n/s', '', $stream);
 
         // Quote CN values containing spaces or commas if not already quoted
         $stream = preg_replace_callback(
