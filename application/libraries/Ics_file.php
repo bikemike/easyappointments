@@ -189,7 +189,39 @@ class Ics_file
         $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
-        return $calendarExport->getStream();
+        return $this->fixIcsOutput($calendarExport->getStream());
+    }
+
+    /**
+     * Post-process the ICS stream to fix common interoperability issues:
+     * - Unfold RFC 5545 folded lines (CRLF + WSP)
+     * - Quote CN parameter values containing spaces or commas
+     */
+    private function fixIcsOutput(string $stream): string
+    {
+        // Unfold RFC 5545 folded lines (CRLF followed by WSP is a continuation)
+        $stream = preg_replace('/\r?\n[ \t]/', '', $stream);
+
+        // Remove VTIMEZONE block - not needed when exporting in UTC (Z suffix).
+        // The vendor library emits hardcoded US DST transition rules which are
+        // wrong for timezones like BC (fixed UTC-7, no DST). UTC times are
+        // absolute and self-describing, so no timezone transition rules are needed.
+        $stream = preg_replace('/BEGIN:VTIMEZONE.*?END:VTIMEZONE\r?\n/s', '', $stream);
+
+        // Quote CN values containing spaces or commas if not already quoted
+        $stream = preg_replace_callback(
+            '/CN=([^";][^;]*?)(?=;|:|\r?\n|$)/',
+            function (array $m): string {
+                $value = $m[1];
+                if (strpos($value, ' ') !== false || strpos($value, ',') !== false) {
+                    return 'CN="' . $value . '"';
+                }
+                return 'CN=' . $value;
+            },
+            $stream
+        );
+
+        return $stream;
     }
 
     /**
@@ -239,7 +271,7 @@ class Ics_file
         $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
-        return $calendarExport->getStream();
+        return $this->fixIcsOutput($calendarExport->getStream());
     }
 
     public function generate_uid(int $db_record_id): string
