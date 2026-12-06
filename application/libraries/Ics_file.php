@@ -189,7 +189,10 @@ class Ics_file
         $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
-        return $calendarExport->getStream();
+        $stream = $calendarExport->getStream();
+
+        // Remove DTSTAMP - causes import failures in Gmail/Google Calendar
+        return preg_replace('/^DTSTAMP:.*\r?\n/m', '', $stream);
     }
 
     /**
@@ -239,7 +242,10 @@ class Ics_file
         $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
-        return $calendarExport->getStream();
+        $stream = $calendarExport->getStream();
+
+        // Remove DTSTAMP - causes import failures in Gmail/Google Calendar
+        return preg_replace('/^DTSTAMP:.*\r?\n/m', '', $stream);
     }
 
     public function generate_uid(int $db_record_id): string
