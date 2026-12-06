@@ -189,10 +189,33 @@ class Ics_file
         $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
-        $stream = $calendarExport->getStream();
+        return $this->fixIcsOutput($calendarExport->getStream());
+    }
 
-        // Remove DTSTAMP - causes import failures in Gmail/Google Calendar
-        return preg_replace('/^DTSTAMP:.*\r?\n/m', '', $stream);
+    /**
+     * Post-process the ICS stream to fix common interoperability issues:
+     * - Unfold RFC 5545 folded lines (CRLF + WSP)
+     * - Quote CN parameter values containing spaces or commas
+     */
+    private function fixIcsOutput(string $stream): string
+    {
+        // Unfold folded lines (RFC 5545: CRLF followed by WSP is a continuation)
+        $stream = preg_replace('/\r?\n[ \t]/', '', $stream);
+
+        // Quote CN values containing spaces or commas if not already quoted
+        $stream = preg_replace_callback(
+            '/CN=([^";][^;]*?)(?=;|:|\r?\n|$)/',
+            function (array $m): string {
+                $value = $m[1];
+                if (strpos($value, ' ') !== false || strpos($value, ',') !== false) {
+                    return 'CN="' . $value . '"';
+                }
+                return 'CN=' . $value;
+            },
+            $stream
+        );
+
+        return $stream;
     }
 
     /**
@@ -242,10 +265,7 @@ class Ics_file
         $calendarExport->setDateTimeFormat('utc');
         $calendarExport->addCalendar($calendar);
 
-        $stream = $calendarExport->getStream();
-
-        // Remove DTSTAMP - causes import failures in Gmail/Google Calendar
-        return preg_replace('/^DTSTAMP:.*\r?\n/m', '', $stream);
+        return $this->fixIcsOutput($calendarExport->getStream());
     }
 
     public function generate_uid(int $db_record_id): string
